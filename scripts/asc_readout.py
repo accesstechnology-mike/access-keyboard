@@ -1006,9 +1006,11 @@ def render_events(source: str, totals: EventTotals) -> list[str]:
 
 
 def render_redemptions(source: str, totals: RedemptionTotals) -> list[str]:
+    redemption_dates = ",".join(day.isoformat() for day in sorted(totals.dates)) or "none"
     lines = [
         f"SUBSCRIPTION_OFFER_CODE_REDEMPTION source={source} "
-        f"latest_data_date={latest_date(totals.dates)} redemption_count={totals.total}"
+        f"latest_data_date={latest_date(totals.dates)} redemption_dates={redemption_dates} "
+        f"redemption_count={totals.total}"
     ]
     for product in sorted(totals.by_product):
         lines.append(
@@ -1282,6 +1284,11 @@ def fetch_family(
     version_index = 0
     base = f"{report_type}/{SALES_SUBTYPE[report_type]}/{frequency}"
     fetch = ReportFetch(source=base, version=versions[0])
+    # Apple answers "Invalid vendor number" for a subscription report on a
+    # day that is not published yet. That is not a wrong vendor once SALES
+    # for the same number has succeeded, so try the other accepted versions
+    # and keep walking days. Stop only if two days in a row reject every version.
+    consecutive_vendor_days = 0
 
     def finish() -> ReportFetch:
         fetch.source = f"{base}/{fetch.version}"
@@ -1303,6 +1310,7 @@ def fetch_family(
             if disposition:
                 fetch.filenames.append(disposition)
             if result.ok:
+                consecutive_vendor_days = 0
                 try:
                     rows = load_rows(result)
                 except (OSError, UnicodeError, gzip.BadGzipFile) as exc:
@@ -1314,18 +1322,28 @@ def fetch_family(
                 fetch.days[day] = rows
                 break
             body = result.text()
-            if is_version_error(result.status, body) and version_index + 1 < len(versions):
+            misleading_vendor = report_type != "SALES" and is_vendor_error(result.status, body)
+            if (is_version_error(result.status, body) or misleading_vendor) and version_index + 1 < len(versions):
                 version_index += 1
-                continue
-            if is_date_format_error(result.status, body) and variant_index + 1 < len(variants):
-                variant_index += 1
                 continue
             message = f"{report_date} {result.error()}"
             if frequency == "DAILY" and is_skippable_report_day(result.status, body):
                 fetch.errors.append(message)
+                consecutive_vendor_days = 0
                 break
+            if is_date_format_error(result.status, body) and variant_index + 1 < len(variants):
+                variant_index += 1
+                continue
             if frequency != "DAILY" and is_unavailable(result.status, body):
                 fetch.errors.append(message)
+                break
+            if misleading_vendor and frequency == "DAILY":
+                fetch.errors.append(message)
+                consecutive_vendor_days += 1
+                version_index = 0
+                if consecutive_vendor_days >= 2:
+                    fetch.stopped = message + " repeated on a second day"
+                    return finish()
                 break
             fetch.errors.append(message)
             fetch.stopped = message

@@ -203,6 +203,15 @@ class SalesAggregationTests(unittest.TestCase):
         self.assertEqual(last[0], date(2026, 11, 27))
         self.assertEqual(last[-1], date(2026, 11, 21))
 
+    def test_subscription_invalid_vendor_is_recognized(self) -> None:
+        body = (
+            '{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID",'
+            '"title":"A parameter has an invalid value",'
+            '"detail":"Invalid vendor number specified. Try again."}]}'
+        )
+        self.assertTrue(readout.is_vendor_error(400, body))
+        self.assertFalse(readout.is_skippable_report_day(400, body))
+
     def test_invalid_future_date_does_not_stop_the_range(self) -> None:
         body = (
             '{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID",'
