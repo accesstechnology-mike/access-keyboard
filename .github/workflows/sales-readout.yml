@@ -1,16 +1,13 @@
 name: Sales readout
 
-# Read-only App Store Connect download and subscription totals.
-# Pushing this branch runs it. workflow_dispatch re-polls after the
-# workflow is on the default branch. The only App Store Connect write
-# is creating an ONGOING analyticsReportRequest when the app does not
-# already have one.
+# Read-only App Store Connect totals. This repository is public, and
+# Actions logs are world-readable, so the job runs only when the
+# repository is private. workflow_dispatch works after this file is on
+# the default branch. The only App Store Connect write is creating an
+# ONGOING analyticsReportRequest when the app does not already have one.
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - cursor/asc-sales-readout-f8b7
 
 permissions:
   contents: read
@@ -21,6 +18,7 @@ concurrency:
 
 jobs:
   readout:
+    if: github.event.repository.private == true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
