@@ -181,11 +181,11 @@ The App Store Connect `.p8` is not in git. Locally it lives in `secrets/` (see `
 sh scripts/upload-testflight.sh
 ```
 
-That archives Release, bumps `CURRENT_PROJECT_VERSION` past the latest TestFlight build, uploads, waits until Apple marks the build VALID, assigns it to every TestFlight group, and expires every older build. App Store Connect currently requires the iOS 26 SDK, so CI runs on `macos-26`.
+That archives Release, bumps `CURRENT_PROJECT_VERSION` past the latest TestFlight build, uploads, waits until Apple marks the build VALID, assigns it to every TestFlight group, and expires every older build. The archive job runs on the `xcode-27` runner. `scripts/select_xcode.py` selects the newest Xcode 27 (iOS 27 SDK) and fails the job if that Xcode is not installed.
 
 Agents start GitHub Actions by pushing a tag (see `AGENTS.md`). Do not claim Actions cannot be started from this environment.
 
-- `testflight-*` archives a new build on `macos-26`, then runs `latest-only`. It does not create an App Store version and does not submit for App Review. Do not do this just to fix testers; repeated archives exhaust Apple Development certificates.
+- `testflight-*` archives a new build on `xcode-27`, then runs `latest-only`. It does not create an App Store version and does not submit for App Review. Do not do this just to fix testers; repeated archives exhaust Apple Development certificates.
 - `sync-testflight-*` runs `latest-only` on Ubuntu only. Use it to reinvite testers onto the live build.
 - `release-*` is the App Store pipeline (archive, upload, then submit). It is documented in `RELEASING.md`, not here.
 
