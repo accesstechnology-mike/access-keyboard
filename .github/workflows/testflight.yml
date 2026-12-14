@@ -39,7 +39,7 @@ jobs:
 
   upload:
     if: github.event_name == 'push' && startsWith(github.ref_name, 'testflight-')
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,9 @@ jobs:
           mkdir -p secrets
           printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > secrets/AuthKey.p8
           printf 'AK_FIX_PROXY_SECRET = %s\n' "$AK_FIX_PROXY_SECRET" > Secrets.xcconfig
+
+      - name: Select the newest Xcode 27
+        run: python3 scripts/select_xcode.py
 
       - name: Upload to TestFlight
         env:

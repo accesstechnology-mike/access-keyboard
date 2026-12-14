@@ -36,10 +36,13 @@ jobs:
         run: npm test
 
   ios:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode 27
+        run: python3 scripts/select_xcode.py
 
       - name: Select an iPhone simulator
         run: python3 scripts/select_iphone_simulator.py

@@ -13,11 +13,21 @@ Xcode project. The script does not hard-code an App Store id.
 
 | Start it with | What it does |
 | --- | --- |
-| `testflight-*` | Archive on `macos-26`, upload, then TestFlight `latest-only`. Does not submit to the App Store. |
+| `testflight-*` | Archive on the `xcode-27` runner with the newest Xcode 27, upload, then TestFlight `latest-only`. Does not submit to the App Store. |
 | `sync-testflight-*` | TestFlight `latest-only` on Ubuntu. No archive. |
 | **Actions → TestFlight → Run workflow** | Same as `sync-testflight-*`. |
-| `release-*` | Archive, upload, TestFlight `latest-only`, then submit that build to the App Store. |
+| `release-*` | Archive on the `xcode-27` runner with the newest Xcode 27, upload, TestFlight `latest-only`, then submit that build to the App Store. |
 | **Actions → App Store → Run workflow** | Submit a build that is already uploaded. No archive. |
+
+## Xcode and the iOS SDK
+
+From April 2027, App Store Connect rejects an upload built with an SDK older than iOS 27 (ITMS-90725). The archive has to be built with Xcode 27 or later.
+
+GitHub hosts that toolchain on the `xcode-27` runner (Apple silicon, macOS 27). The `macos-26` runner has Xcode 26 only. The CI test job, the TestFlight upload job, and the App Store release job run on `xcode-27`.
+
+That image installs more than one Xcode 27, and its default `xcode-select` target is not always the newest. Before `xcodebuild`, those jobs run `scripts/select_xcode.py`. The script asks every Xcode in `/Applications` for its version and its iOS SDK, selects the newest Xcode 27 whose iOS SDK is 27, and points `xcode-select` and `DEVELOPER_DIR` at that app. When Xcode 27 is not installed, or any installed Xcode cannot be read, the script exits non-zero, prints every Xcode it found, and the job fails.
+
+The iOS deployment target stays 18.0. An upload still starts only from a `testflight-*` or `release-*` tag.
 
 `release-*` spends an Apple Development certificate, the same as `testflight-*`.
 Do not push it to submit a build that is already in App Store Connect. Use
