@@ -47,6 +47,11 @@ public final class KeyboardEngine {
         SubscriptionEntitlementStore.readShared().isActive(at: Date())
     }
 
+    /// When true, a typed shortcut from the user's Text Replacements is the
+    /// first prediction. The phrases themselves stay on the device.
+    public var textReplacementsEnabled = true
+    private var textReplacements: [TextReplacement] = []
+
     /// True when this build locks the keyboard and the extension cannot see an active subscription.
     public var keyboardIsLocked: Bool {
         KeyboardLock.isLocked(
@@ -177,11 +182,31 @@ public final class KeyboardEngine {
 
     public func predictions() -> [Prediction] {
         guard showsPredictions, mode == .alphabetic else { return [] }
-        return PredictionProvider.suggestions(
-            prefix: currentWordPrefix(),
+        let prefix = currentWordPrefix()
+        var suggestions = PredictionProvider.suggestions(
+            prefix: prefix,
             before: document?.documentContextBeforeInput,
             memory: memory
         )
+        guard textReplacementsEnabled,
+              let match = TextReplacementLexicon.match(prefix: prefix, in: textReplacements) else {
+            return suggestions
+        }
+        let prediction = TextReplacementLexicon.prediction(for: match)
+        suggestions.removeAll { $0.insertion == prediction.insertion }
+        suggestions.insert(prediction, at: 0)
+        if suggestions.count > PredictionProvider.maxSuggestions {
+            suggestions.removeLast(suggestions.count - PredictionProvider.maxSuggestions)
+        }
+        return suggestions
+    }
+
+    /// Replaces the on-device Text Replacement list. Called when the keyboard
+    /// appears, from `requestSupplementaryLexicon`. Nothing here is sent.
+    public func setTextReplacements(_ replacements: [TextReplacement]) {
+        guard textReplacements != replacements else { return }
+        textReplacements = replacements
+        onPredictionsChange?()
     }
 
     public func requestFix() {
@@ -268,10 +293,14 @@ public final class KeyboardEngine {
         let before = document?.documentContextBeforeInput
         let prefix = currentWordPrefix()
         let previous = PredictionProvider.previousWord(in: before, currentPrefix: prefix)
-        memory.record(previous: previous, next: prediction.insertion)
+        if learnsWords {
+            memory.record(previous: previous, next: prediction.insertion)
+        }
         for _ in prefix {
             deleteBackward()
         }
+        // One insert, so a Text Replacement keeps its `@`, `.` and spaces
+        // instead of being typed as separate keys.
         insert(prediction.insertion)
         if prediction.insertion.last?.isWhitespace != true {
             insert(" ")
@@ -628,7 +657,14 @@ public final class KeyboardEngine {
         PredictionProvider.currentWordPrefix(in: document?.documentContextBeforeInput)
     }
 
+    /// Password fields, and email, URL, username or password content, are not
+    /// written into the on-device word memory.
+    private var learnsWords: Bool {
+        !traits.isSecureTextEntry && !traits.isURLLikeField
+    }
+
     private func learnCurrentWord() {
+        guard learnsWords else { return }
         let before = document?.documentContextBeforeInput
         let current = PredictionProvider.currentWordPrefix(in: before)
         guard !current.isEmpty else { return }

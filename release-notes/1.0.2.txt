@@ -1,0 +1,1 @@
+You can drag the space bar to move the cursor. A tap still types a space. Shortcuts from Text Replacement can appear as suggestions, and tapping one inserts the whole phrase. Words typed in password, email, and web address fields are not remembered.

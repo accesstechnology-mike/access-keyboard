@@ -86,6 +86,43 @@ final class KeyboardEngineLearningTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(memory.count(previous: "please", next: "help"), 1)
     }
 
+    func testSecureAndURLLikeFieldsDoNotLearnWords() {
+        let cases: [(String, (KeyboardEngine) -> Void)] = [
+            ("secure entry", { $0.traits.isSecureTextEntry = true }),
+            ("email keyboard", { $0.traits.keyboardType = .emailAddress }),
+            ("URL keyboard", { $0.traits.keyboardType = .URL }),
+            ("web search keyboard", { $0.traits.keyboardType = .webSearch }),
+            ("email content", { $0.traits.textContentType = .emailAddress }),
+            ("URL content", { $0.traits.textContentType = .URL }),
+            ("username", { $0.traits.textContentType = .username }),
+            ("password content", { $0.traits.textContentType = .password }),
+            ("new password content", { $0.traits.textContentType = .newPassword })
+        ]
+        for (name, configure) in cases {
+            let memory = PredictionMemory(table: [:])
+            let document = FakeDocument(text: "")
+            let engine = KeyboardEngine(memory: memory)
+            engine.entitleForTests()
+            engine.document = document
+            engine.traits.autocapitalizationType = .none
+            configure(engine)
+
+            type("secret", into: engine)
+            engine.handle(.character("."))
+            engine.handle(.space)
+            engine.handle(.returnKey)
+            XCTAssertEqual(memory.count(previous: nil, next: "secret"), 0, name)
+            XCTAssertTrue(memory.nextWords(after: nil).isEmpty, name)
+
+            engine.applyPrediction(
+                Prediction(displayText: "ada@example.com", insertion: "ada@example.com", isVerbatim: false)
+            )
+            XCTAssertEqual(memory.count(previous: nil, next: "ada@example.com"), 0, name)
+            XCTAssertEqual(memory.count(previous: "secret", next: "ada@example.com"), 0, name)
+            XCTAssertTrue(document.text.contains("ada@example.com"), "\(name) still inserts the prediction")
+        }
+    }
+
     private func type(_ text: String, into engine: KeyboardEngine) {
         for character in text {
             engine.handleCharacter(String(character))

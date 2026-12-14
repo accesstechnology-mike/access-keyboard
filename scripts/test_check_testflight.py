@@ -14,7 +14,7 @@ live_proxy_problem = check_testflight.live_proxy_problem
 
 class LiveProxyProblemTests(unittest.TestCase):
     def test_marketing_version_is_the_release_being_shipped(self) -> None:
-        self.assertEqual(MARKETING_VERSION, "1.0.1")
+        self.assertEqual(MARKETING_VERSION, "1.0.2")
 
     def test_signed_data_required_is_a_healthy_production_proxy(self) -> None:
         self.assertIsNone(

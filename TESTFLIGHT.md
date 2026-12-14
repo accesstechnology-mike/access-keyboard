@@ -199,7 +199,7 @@ git push origin sync-testflight-<short-reason>
 ## After the first build
 
 - Each new upload needs a new `CURRENT_PROJECT_VERSION` on the app **and** the extension.
-- App Store version 1.0 build 22 went live on 6 Nov 2026. This tree is 1.0.1 build 23 (`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` on the app and the extension). What's New for 1.0.1 is `release-notes/1.0.1.txt`. Submitting that build is the App Store workflow in `RELEASING.md`. Change the marketing version only for a user-visible version change, and change the App Store version to match before any upload. Do not upload from this note; an upload is a separate decision.
+- App Store version 1.0 build 22 went live on 6 Nov 2026. 1.0.1 build 23 is already uploaded. What's New for 1.0.1 is `release-notes/1.0.1.txt`. Submitting that build is the App Store workflow in `RELEASING.md`. This tree is 1.0.2 build 24 (`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` on the app and the extension). What's New for 1.0.2 is `release-notes/1.0.2.txt`. Change the marketing version only for a user-visible version change, and change the App Store version to match before any upload. Do not upload from this note; an upload is a separate decision.
 - Testers only ever get the latest build. Uploads and **Run workflow** expire every older one.
 - A tester who still sees an old build and “No TestFlight builds are available” is `REVOKED` or `NOT_INVITED`. Delete them and send a new EMAIL invite. Do not expire older builds until every emailed tester is `INVITED`, `ACCEPTED`, or `INSTALLED`.
 - If Fix starts failing for testers, check the Vercel deployment, `OPENAI_API_KEY`, and `FIX_PROXY_SECRET` on that project. A 401 means the app secret and the Vercel env var do not match.

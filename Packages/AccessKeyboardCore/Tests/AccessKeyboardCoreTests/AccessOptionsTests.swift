@@ -259,6 +259,35 @@ final class AccessOptionsTests: XCTestCase {
         )
     }
 
+    func testCursorAndTextReplacementSettingsDefaultOn() {
+        let suite = KeyboardPreferences.suite
+        let spaceKey = KeyboardPreferences.spaceBarCursorDragEnabledKey
+        let textKey = KeyboardPreferences.textReplacementsEnabledKey
+        let previousSpace = suite.object(forKey: spaceKey)
+        let previousText = suite.object(forKey: textKey)
+        defer {
+            restore(previousSpace, forKey: spaceKey, in: suite)
+            restore(previousText, forKey: textKey, in: suite)
+        }
+
+        suite.removeObject(forKey: spaceKey)
+        suite.removeObject(forKey: textKey)
+        XCTAssertTrue(KeyboardPreferences.spaceBarCursorDragEnabled)
+        XCTAssertTrue(KeyboardPreferences.textReplacementsEnabled)
+
+        KeyboardPreferences.spaceBarCursorDragEnabled = false
+        KeyboardPreferences.textReplacementsEnabled = false
+        XCTAssertFalse(KeyboardPreferences.spaceBarCursorDragEnabled)
+        XCTAssertFalse(KeyboardPreferences.textReplacementsEnabled)
+        XCTAssertEqual(suite.bool(forKey: spaceKey), false)
+        XCTAssertEqual(suite.bool(forKey: textKey), false)
+
+        KeyboardPreferences.spaceBarCursorDragEnabled = true
+        KeyboardPreferences.textReplacementsEnabled = true
+        XCTAssertTrue(KeyboardPreferences.spaceBarCursorDragEnabled)
+        XCTAssertTrue(KeyboardPreferences.textReplacementsEnabled)
+    }
+
     func testPreferenceKeysRoundTripThroughTheAppGroupSuite() {
         KeyboardPreferences.letterLayout = .frequency
         KeyboardPreferences.colourOption = .vowels
@@ -334,6 +363,14 @@ final class AccessOptionsTests: XCTestCase {
         XCTAssertEqual(compact.keyHeight, 52)
         XCTAssertEqual(compact.predictionBarHeight, 46)
         XCTAssertEqual(iPad.predictionBarHeight, 0)
+    }
+
+    private func restore(_ previous: Any?, forKey key: String, in suite: UserDefaults) {
+        if let previous {
+            suite.set(previous, forKey: key)
+        } else {
+            suite.removeObject(forKey: key)
+        }
     }
 
     private func compact(_ letterLayout: LetterLayout) -> KeyboardLayout {

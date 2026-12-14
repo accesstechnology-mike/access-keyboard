@@ -22,6 +22,10 @@ final class KeyButton: UIControl {
     private var longPressTimer: Timer?
     private var repeatTimer: Timer?
     private var didLongPress = false
+    /// Set when a space-bar cursor drag claims the touch, so releasing the
+    /// finger does not also insert a space. Switch Control never sets this:
+    /// it calls `accessibilityActivate`, which inserts the key directly.
+    private var releaseSuppressed = false
     private var backspaceLetterRepeats = 0
     private var backspacePhase: KeyRepeatPhase = .character
 
@@ -192,6 +196,7 @@ final class KeyButton: UIControl {
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         isHighlighted = true
         didLongPress = false
+        releaseSuppressed = false
         onPress?(spec)
         if spec.action == .backspace {
             scheduleRepeat()
@@ -202,6 +207,10 @@ final class KeyButton: UIControl {
     }
 
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        if releaseSuppressed {
+            isHighlighted = false
+            return true
+        }
         let locationInSelf = touch.location(in: self)
         let inside = bounds.insetBy(dx: -20, dy: -20).contains(locationInSelf)
         isHighlighted = inside && !didLongPress
@@ -211,8 +220,22 @@ final class KeyButton: UIControl {
         return true
     }
 
+    /// Drops this press without inserting the key. Used when a space-bar drag
+    /// has moved far enough to be a cursor move rather than a tap.
+    func suppressReleaseForCursorDrag() {
+        cancelTimers()
+        didLongPress = false
+        releaseSuppressed = true
+        isHighlighted = false
+    }
+
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
         cancelTimers()
+        if releaseSuppressed {
+            releaseSuppressed = false
+            isHighlighted = false
+            return
+        }
         let inside = bounds.insetBy(dx: -20, dy: -20).contains(touch?.location(in: self) ?? .zero)
         isHighlighted = false
         if didLongPress {
@@ -225,6 +248,7 @@ final class KeyButton: UIControl {
     override func cancelTracking(with event: UIEvent?) {
         cancelTimers()
         isHighlighted = false
+        releaseSuppressed = false
     }
 
     /// `UIControl` does not activate on VoiceOver or Switch Control by itself.

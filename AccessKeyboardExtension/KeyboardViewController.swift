@@ -31,6 +31,9 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
         board.engine.host = self
         board.engine.needsInputModeSwitchKey = needsInputModeSwitchKey
         board.engine.fixClient = URLSessionFixClient.fromBundle()
+        board.onPreferencesApplied = { [weak self] in
+            self?.refreshSupplementaryLexicon()
+        }
         applyAccess()
     }
 
@@ -82,6 +85,25 @@ final class KeyboardViewController: UIInputViewController, KeyboardHost {
             KeyboardPreferences.extensionHasFullAccess = true
         }
         keyboard.applyCurrentPreferences()
+    }
+
+    /// Loads the user's Text Replacement shortcuts when the keyboard appears
+    /// and when the setting changes. The lexicon stays on the device. Fix is
+    /// not involved: it still sends text only when the user taps Fix.
+    private func refreshSupplementaryLexicon() {
+        guard keyboard.engine.textReplacementsEnabled else {
+            keyboard.engine.setTextReplacements([])
+            return
+        }
+        requestSupplementaryLexicon { [weak self] lexicon in
+            let replacements = TextReplacementLexicon.replacements(
+                from: lexicon.entries.map { (shortcut: $0.userInput, phrase: $0.documentText) }
+            )
+            DispatchQueue.main.async {
+                guard let self, self.keyboard.engine.textReplacementsEnabled else { return }
+                self.keyboard.engine.setTextReplacements(replacements)
+            }
+        }
     }
 
     override func viewDidLayoutSubviews() {
