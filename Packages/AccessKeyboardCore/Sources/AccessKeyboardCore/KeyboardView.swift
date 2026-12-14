@@ -17,7 +17,15 @@ public final class KeyboardView: UIView {
     private let predictionBar = PredictionBarView()
     private let haptics = UIImpactFeedbackGenerator(style: .light)
     private var cursorTrackpad: UIPanGestureRecognizer?
+    private var spaceBarCursor: UIPanGestureRecognizer?
     private var trackpadRemainder = CGPoint.zero
+    private var spaceDrag = SpaceBarCursorDrag()
+    private weak var spaceDragButton: KeyButton?
+    private var twoFingerScrubActive = false
+    private var spaceBarCursorDragEnabled = true
+    /// The keyboard extension refreshes the Text Replacement lexicon when
+    /// settings are applied, including each time the keyboard appears.
+    public var onPreferencesApplied: (() -> Void)?
     private var sharesPredictionMemory: Bool
     /// The host updates its height constraint when Fix shows a hint or the consent step.
     public var onPreferredHeightChange: (() -> Void)?
@@ -74,6 +82,19 @@ public final class KeyboardView: UIView {
         trackpad.delegate = self
         addGestureRecognizer(trackpad)
         cursorTrackpad = trackpad
+        // One finger on the space bar moves the cursor left and right, after
+        // a short travel so a tap still inserts a space. It does not cancel
+        // the touch until the drag claims it, and Switch Control never starts
+        // a pan: it activates the key.
+        let spacePan = UIPanGestureRecognizer(target: self, action: #selector(handleSpaceBarCursor(_:)))
+        spacePan.minimumNumberOfTouches = 1
+        spacePan.maximumNumberOfTouches = 1
+        spacePan.cancelsTouchesInView = false
+        spacePan.delaysTouchesBegan = false
+        spacePan.delaysTouchesEnded = false
+        spacePan.delegate = self
+        addGestureRecognizer(spacePan)
+        spaceBarCursor = spacePan
         let selectPrediction: (Prediction) -> Void = { [weak self] prediction in
             UIDevice.current.playInputClick()
             self?.haptics.impactOccurred(intensity: 0.55)
@@ -205,8 +226,16 @@ public final class KeyboardView: UIView {
 
     public func applyCurrentPreferences() {
         predictionPlacement = KeyboardPreferences.predictionPlacement
+        if engine.sharedPreferencesAvailable {
+            spaceBarCursorDragEnabled = KeyboardPreferences.spaceBarCursorDragEnabled
+            engine.textReplacementsEnabled = KeyboardPreferences.textReplacementsEnabled
+        } else {
+            spaceBarCursorDragEnabled = true
+            engine.textReplacementsEnabled = true
+        }
         updateAppearance()
         reloadKeys()
+        onPreferencesApplied?()
     }
 
     /// Drops transient UI (the accent callout) so the keyboard extension can
@@ -481,29 +510,65 @@ public final class KeyboardView: UIView {
     @objc private func handleCursorTrackpad(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
+            twoFingerScrubActive = true
+            spaceDrag.reset()
             trackpadRemainder = .zero
         case .changed:
+            twoFingerScrubActive = true
             let translation = gesture.translation(in: self)
             gesture.setTranslation(.zero, in: self)
-            trackpadRemainder.x += translation.x
-            trackpadRemainder.y += translation.y
-            guard let keyHeight = currentMetrics?.keyHeight else { return }
-            let characterStep = max(1, (keyHeight / 8).rounded())
-            let lineStep = max(1, (keyHeight / 4).rounded())
-            let horizontal = Int((trackpadRemainder.x / characterStep).rounded(.towardZero))
-            let vertical = Int((trackpadRemainder.y / lineStep).rounded(.towardZero))
-            if horizontal != 0 {
-                trackpadRemainder.x -= CGFloat(horizontal) * characterStep
-            }
-            if vertical != 0 {
-                trackpadRemainder.y -= CGFloat(vertical) * lineStep
-            }
+            let (horizontal, vertical) = CursorMovement.consume(
+                remainder: &trackpadRemainder,
+                translation: translation,
+                keyHeight: currentMetrics?.keyHeight
+            )
             if horizontal != 0 || vertical != 0 {
                 engine.moveCursor(horizontal: horizontal, vertical: vertical)
             }
         default:
+            twoFingerScrubActive = false
             trackpadRemainder = .zero
         }
+    }
+
+    @objc private func handleSpaceBarCursor(_ gesture: UIPanGestureRecognizer) {
+        switch gesture.state {
+        case .began, .changed:
+            if twoFingerScrubActive || gesture.numberOfTouches > 1 {
+                gesture.setTranslation(.zero, in: self)
+                spaceDrag.reset()
+                return
+            }
+            let translation = gesture.translation(in: self)
+            gesture.setTranslation(.zero, in: self)
+            let wasClaimed = spaceDrag.claimed
+            let horizontal = spaceDrag.consume(deltaX: translation.x, keyHeight: currentMetrics?.keyHeight)
+            if spaceDrag.claimed, !wasClaimed {
+                spaceDragButton?.suppressReleaseForCursorDrag()
+            }
+            if horizontal != 0 {
+                engine.moveCursor(horizontal: horizontal, vertical: 0)
+            }
+        default:
+            spaceDrag.reset()
+            spaceDragButton = nil
+        }
+    }
+
+    private func spaceButton(containing touch: UITouch) -> KeyButton? {
+        let point = touch.location(in: self)
+        return keyButtons.first { button in
+            guard button.spec.action == .space, !button.isHidden else { return false }
+            return button.point(inside: convert(point, to: button), with: nil)
+        }
+    }
+
+    public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === spaceBarCursor {
+            guard spaceBarCursorDragEnabled, !twoFingerScrubActive else { return false }
+            return gestureRecognizer.numberOfTouches < 2
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     private func finishLongPress(_ spec: KeySpec) {
@@ -563,6 +628,12 @@ extension KeyboardView: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
+        if gestureRecognizer === spaceBarCursor {
+            guard spaceBarCursorDragEnabled, !twoFingerScrubActive else { return false }
+            guard let button = spaceButton(containing: touch) else { return false }
+            spaceDragButton = button
+            return true
+        }
         guard gestureRecognizer === cursorTrackpad else { return true }
         // Accept touches anywhere on the keyboard, even when they land on a key
         // button, so a two-finger pan scrubs the cursor over the whole surface,
@@ -571,18 +642,21 @@ extension KeyboardView: UIGestureRecognizerDelegate {
         return true
     }
 
-    // Note: `gestureRecognizerShouldBegin(_:)` is intentionally NOT implemented
-    // here. It is a `UIView` method (not just a delegate method), so declaring
-    // it in this extension would require `override`, which extensions cannot do.
-    // The default returns true, which is exactly what the scrub needs: the pan
-    // only begins once two touches are in motion, so it never fights typing.
+    // `gestureRecognizerShouldBegin` is overridden on the class. The space-bar
+    // pan declines when that setting is off. The two-finger scrub keeps the
+    // default, so it only begins once two touches are moving.
 
     public func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
-        // Never let another recognizer block the cursor scrub, or require it to
-        // fail first, when fingers start on a key.
-        gestureRecognizer === cursorTrackpad || other === cursorTrackpad
+        // Never let another recognizer block the two-finger cursor scrub, or
+        // require it to fail first, when fingers start on a key — including
+        // the space bar, where the one-finger drag is also listening. The
+        // space-bar handler steps aside once the scrub is active.
+        if gestureRecognizer === cursorTrackpad || other === cursorTrackpad {
+            return true
+        }
+        return false
     }
 }

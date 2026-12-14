@@ -30,6 +30,31 @@ final class AccessibilityAndDiagnosticsTests: XCTestCase {
         XCTAssertNil(button.accessibilityCustomActions)
     }
 
+    func testSwitchControlActivatesSpaceWithoutADrag() {
+        let button = makeButton(spec: KeySpec(action: .space, display: .blank, style: .space))
+        var releases = 0
+        button.onRelease = { spec in
+            XCTAssertEqual(spec.action, .space)
+            releases += 1
+        }
+        XCTAssertFalse(button.isExclusiveTouch)
+        XCTAssertEqual(button.accessibilityLabel, "Space")
+        XCTAssertTrue(button.accessibilityActivate())
+        XCTAssertEqual(releases, 1, "Switch Control must insert a space without a drag")
+    }
+
+    func testSpaceBarDragClaimDoesNotInsertOnRelease() {
+        let button = makeButton(spec: KeySpec(action: .space, display: .text("Space"), style: .space))
+        var releases = 0
+        button.onRelease = { _ in releases += 1 }
+        button.onFinishLongPress = { _ in releases += 1 }
+        button.suppressReleaseForCursorDrag()
+        button.endTracking(nil, with: nil)
+        XCTAssertEqual(releases, 0, "a cursor drag must not also type a space")
+        button.endTracking(nil, with: nil)
+        XCTAssertEqual(releases, 1, "the next tap still types a space")
+    }
+
     func testResidentMemoryReadsWithoutCrashing() {
         XCTAssertGreaterThanOrEqual(ResidentMemory.megabytes, -1)
         XCTAssertGreaterThan(ResidentMemory.keyboardWarningMegabytes, 0)

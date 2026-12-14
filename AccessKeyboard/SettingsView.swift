@@ -12,6 +12,12 @@ struct SettingsView: View {
     @AppStorage(KeyboardPreferences.predictionPlacementKey, store: KeyboardPreferences.suite)
     private var predictionPlacementRaw = PredictionPlacement.preferSide.rawValue
 
+    @AppStorage(KeyboardPreferences.spaceBarCursorDragEnabledKey, store: KeyboardPreferences.suite)
+    private var spaceBarCursorDragEnabled = true
+
+    @AppStorage(KeyboardPreferences.textReplacementsEnabledKey, store: KeyboardPreferences.suite)
+    private var textReplacementsEnabled = true
+
     @State private var colourOptionRaw = KeyboardPreferences.colourOption.rawValue
 
     @State private var extensionHasFullAccess = KeyboardPreferences.extensionHasFullAccess
@@ -61,6 +67,18 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("Only applies to an iPad in landscape. Prefer side keeps predictions and Fix in a column on the left of the keys. Prefer top puts them in a bar above the keys, so your hands do not cover them, and Fix keeps the same size. Portrait iPad, iPhone, and any board too narrow for the side column ignore this and keep their usual layout.")
+            }
+
+            Section {
+                Toggle("Drag the space bar to move the cursor", isOn: $spaceBarCursorDragEnabled)
+            } footer: {
+                Text("Slide one finger along the space bar to move the cursor left or right. A tap still types a space. A small slip stays a tap, so a shaky press does not move the cursor. This works on the QWERTY, ABC and Frequency boards. Switch Control still activates Space. Two fingers anywhere on the keyboard still move the cursor.")
+            }
+
+            Section {
+                Toggle("Text Replacement suggestions", isOn: $textReplacementsEnabled)
+            } footer: {
+                Text("When the word you are typing matches a shortcut from Settings > General > Keyboard > Text Replacement, the full phrase is the first suggestion. Tapping it inserts the phrase, including an email address or a phrase with spaces. This stays on this device.")
             }
 
             Section {
@@ -116,6 +134,8 @@ struct SettingsView: View {
         }
         .onChange(of: letterLayoutRaw) { _, _ in KeyboardPreferences.notify() }
         .onChange(of: predictionPlacementRaw) { _, _ in KeyboardPreferences.notify() }
+        .onChange(of: spaceBarCursorDragEnabled) { _, _ in KeyboardPreferences.notify() }
+        .onChange(of: textReplacementsEnabled) { _, _ in KeyboardPreferences.notify() }
         .onChange(of: colourOptionRaw) { _, newValue in
             if let option = ColourOption(rawValue: newValue) {
                 KeyboardPreferences.colourOption = option

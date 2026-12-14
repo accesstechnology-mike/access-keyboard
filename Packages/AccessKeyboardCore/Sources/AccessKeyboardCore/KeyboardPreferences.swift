@@ -12,6 +12,8 @@ public enum KeyboardPreferences {
     public static let extensionHasFullAccessKey = "extensionHasFullAccess"
     public static let fixConsentGrantedKey = "fixConsentGranted"
     public static let predictionPlacementKey = "predictionPlacement"
+    public static let spaceBarCursorDragEnabledKey = "spaceBarCursorDragEnabled"
+    public static let textReplacementsEnabledKey = "textReplacementsEnabled"
 
     static let legacyKeyColouringKey = "keyColouring"
     static let legacyContrastThemeKey = "contrastTheme"
@@ -31,6 +33,21 @@ public enum KeyboardPreferences {
     public static var predictionPlacement: PredictionPlacement {
         get { value(PredictionPlacement.self, key: predictionPlacementKey, default: .preferSide) }
         set { write(newValue.rawValue, forKey: predictionPlacementKey) }
+    }
+
+    /// One-finger drag on the space bar moves the cursor. On unless the user
+    /// has stored off. Missing means on, including when the keyboard cannot
+    /// read the App Group.
+    public static var spaceBarCursorDragEnabled: Bool {
+        get { bool(forKey: spaceBarCursorDragEnabledKey, default: true) }
+        set { write(newValue, forKey: spaceBarCursorDragEnabledKey) }
+    }
+
+    /// Offer the user's iOS Text Replacement shortcuts as predictions. On
+    /// unless the user has stored off.
+    public static var textReplacementsEnabled: Bool {
+        get { bool(forKey: textReplacementsEnabledKey, default: true) }
+        set { write(newValue, forKey: textReplacementsEnabledKey) }
     }
 
     public static var colourOption: ColourOption {
@@ -124,6 +141,11 @@ public enum KeyboardPreferences {
             return defaultValue
         }
         return value
+    }
+
+    private static func bool(forKey key: String, default defaultValue: Bool) -> Bool {
+        guard suite.object(forKey: key) != nil else { return defaultValue }
+        return suite.bool(forKey: key)
     }
 
     private static func write(_ value: Any, forKey key: String) {
