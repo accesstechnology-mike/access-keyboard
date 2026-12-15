@@ -1,0 +1,53 @@
+name: Sales readout
+
+# Read-only App Store Connect totals. This repository is public, and
+# Actions logs are world-readable, so the job runs only when the
+# repository is private. workflow_dispatch works after this file is on
+# the default branch. The only App Store Connect write is creating an
+# ONGOING analyticsReportRequest when the app does not already have one.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sales-readout-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readout:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check readout helpers
+        run: python3 -m unittest discover -s scripts -p 'test_asc_readout.py'
+
+      - name: Write App Store Connect key
+        env:
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p secrets
+          printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > secrets/AuthKey.p8
+
+      - name: Read sales, subscriptions, and analytics
+        env:
+          PYTHONUNBUFFERED: "1"
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_PATH: secrets/AuthKey.p8
+          APPLE_APP_ID: "6803257519"
+          READOUT_SINCE: "2026-11-06"
+          READOUT_LAST_DAYS: "7"
+          READOUT_VENDOR_NUMBER: "93014906"
+        run: python3 scripts/asc_readout.py
+
+      - name: Delete App Store Connect key
+        if: always()
+        run: rm -f secrets/AuthKey.p8
